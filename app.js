@@ -283,6 +283,7 @@
       </div>
       <nav class="bottombar">${nav.map((n) => link(n, true)).join("")}<a href="#" data-logout>${I.out}Logout</a></nav></div>`;
     const foot = $(".site-foot");
+    window.Particles?.setQuiet(foot ? $(".site-foot .in") : null);
     if (foot) {
       if ("IntersectionObserver" in window) {
         const io = new IntersectionObserver((en) => en.forEach((x) => { if (x.isIntersecting) { foot.classList.add("in-view"); io.disconnect(); } }), { threshold: 0.2 });
@@ -652,7 +653,12 @@
       <div class="filters rise" style="--i:3"><input class="input" id="q" placeholder="Search username or name">
         <input class="input" type="date" id="from" style="color-scheme:dark"><input class="input" type="date" id="to" style="color-scheme:dark">
         <select class="select" id="res"><option value="">All results</option><option value="ok">Success</option><option value="bad">Failed</option></select></div>
-      <div class="table-wrap glass rise" style="--i:4"><table><thead><tr><th>Username</th><th>Name</th><th>Login date</th><th>Login time</th><th>Logout time</th><th>Device</th><th>Result</th><th>Duration</th></tr></thead>
+      <div class="row-actions rise" style="--i:4;justify-content:flex-start;margin:0 0 12px">
+        <button class="btn ghost small" id="delSel" disabled>${I.trash} Delete selected</button>
+        <button class="btn ghost small" id="delOld">${I.trash} Delete older than 30 days</button>
+        <button class="btn small" id="delAll">${I.trash} Delete all records</button>
+      </div>
+      <div class="table-wrap glass rise" style="--i:4"><table><thead><tr><th style="width:36px"><input type="checkbox" id="selAll" aria-label="Select all"></th><th>Username</th><th>Name</th><th>Login date</th><th>Login time</th><th>Logout time</th><th>Device</th><th>Result</th><th>Duration</th></tr></thead>
       <tbody id="tb"></tbody></table></div>
       <p class="hint" style="margin-top:10px">IP addresses aren't available on the free Google backend.</p>`, false);
     const draw = () => {
@@ -667,15 +673,34 @@
         return true;
       }).slice(0, 300);
       $("#tb").innerHTML = rows.length ? rows.map((l) => `<tr>
+        <td><input type="checkbox" class="pick" value="${esc(l.id || "")}" aria-label="Select"></td>
         <td><b>@${esc(l.username)}</b>${l.role === "ADMIN" ? ' <span class="pill REJECTED" style="font-size:9px">admin</span>' : ""}</td><td>${esc(l.name) || "—"}</td>
         <td>${fmt(l.time, { day: "2-digit", month: "short", year: "numeric" })}</td><td>${fmt(l.time, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td>
         <td>${l.logoutAt ? fmt(l.logoutAt, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + (l.logoutReason && l.logoutReason !== "Logged out" ? `<small>${esc(l.logoutReason)}</small>` : "") : l.success ? '<span class="pill ACTIVE">active</span>' : "—"}</td>
         <td>${esc(l.device)}<small>${esc(l.browser)}</small></td>
         <td><span class="pill ${l.success ? "SUCCESS" : "FAILED"}">${l.success ? "success" : "failed"}</span>${!l.success && l.reason ? `<small>${esc(l.reason)}</small>` : ""}</td>
-        <td>${l.success ? dur(l.durationSec) : "—"}</td></tr>`).join("") : `<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted)">No activity found.</td></tr>`;
+        <td>${l.success ? dur(l.durationSec) : "—"}</td></tr>`).join("") : `<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--muted)">No activity found.</td></tr>`;
+      $("#selAll").checked = false;
+      syncDel();
+    };
+    const picked = () => $$(".pick:checked").map((x) => x.value).filter(Boolean);
+    const syncDel = () => { const n = picked().length; $("#delSel").disabled = !n; $("#delSel").lastChild.textContent = n ? ` Delete selected (${n})` : " Delete selected"; };
+    const clear = async (btn, payload, question) => {
+      if (!(await confirmBox(question, "Delete"))) return;
+      busy(btn, true);
+      try {
+        const r = await api("adminClearLog", payload);
+        toast(`Deleted ${r.deleted} record${r.deleted === 1 ? "" : "s"}`);
+        adminView("activity");
+      } catch (err) { toast(err.message, true); busy(btn, false); }
     };
     draw();
     ["q", "from", "to", "res"].forEach((id) => $("#" + id).addEventListener("input", draw));
+    $("#tb").addEventListener("change", syncDel);
+    $("#selAll").addEventListener("change", (e) => { $$(".pick").forEach((x) => (x.checked = e.target.checked)); syncDel(); });
+    $("#delSel").onclick = (e) => clear(e.currentTarget, { op: "ids", ids: picked() }, `Delete the ${picked().length} selected login record(s)?`);
+    $("#delOld").onclick = (e) => clear(e.currentTarget, { op: "older", days: 30 }, "Delete all login records older than 30 days?");
+    $("#delAll").onclick = (e) => clear(e.currentTarget, { op: "all" }, "Delete ALL login records? This cannot be undone. (Student accounts are not affected.)");
   }
 
   /* ---------------- router ---------------- */

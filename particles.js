@@ -7,7 +7,9 @@
   const ctx = canvas.getContext("2d", { alpha: true });
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   const COLORS = { red: "242,65,76", blue: "106,168,255", white: "220,226,236" };
-  let w = 0, h = 0, dpr = 1, items = [], circuits = [], shapes = [], raf = 0, last = 0, running = true;
+  let w = 0, h = 0, dpr = 1, items = [], circuits = [], shapes = [], raf = 0, last = 0, running = true, quietEl = null, quiet = null;
+  // area (the banner) where icons and shapes are not drawn
+  function inQuiet(x, y, pad) { return quiet && x > quiet.left - pad && x < quiet.right + pad && y > quiet.top - pad && y < quiet.bottom + pad; }
   const mouse = { x: -9999, y: -9999 };
 
   /* ---- icon drawings (64×64 box, stroked) ---- */
@@ -25,7 +27,6 @@
       c.beginPath(); c.arc(32, 46, 10, -2.35, -0.79); c.stroke(); c.beginPath(); c.arc(32, 46, 2, 0, 6.28); c.fill(); },
     keyboard(c) { roundRect(c, 8, 20, 48, 24, 3); c.stroke(); c.beginPath();
       for (let r = 0; r < 2; r++) for (let k = 0; k < 6; k++) c.rect(13 + k * 7, 25 + r * 7, 4, 3); c.moveTo(20, 39); c.lineTo(44, 39); c.stroke(); },
-    mouse(c) { roundRect(c, 23, 14, 18, 32, 9); c.stroke(); c.beginPath(); c.moveTo(32, 14); c.lineTo(32, 24); c.stroke(); },
     database(c) { c.beginPath(); c.ellipse(32, 18, 14, 5, 0, 0, 6.28); c.stroke(); c.beginPath(); c.moveTo(18, 18); c.lineTo(18, 46);
       c.ellipse(32, 46, 14, 5, 0, Math.PI, 0, true); c.lineTo(46, 18); c.stroke(); c.beginPath(); c.ellipse(32, 32, 14, 5, 0, 0, Math.PI); c.stroke(); },
     cloud(c) { c.beginPath(); c.arc(24, 36, 9, Math.PI * 0.5, Math.PI * 1.5); c.arc(33, 27, 11, Math.PI, Math.PI * 1.9); c.arc(43, 35, 8, Math.PI * 1.4, Math.PI * 0.5);
@@ -174,6 +175,7 @@
 
   function draw(t, dt) {
     ctx.clearRect(0, 0, w, h);
+    if (quietEl) { const r = quietEl.getBoundingClientRect(); quiet = r.bottom > 0 && r.top < h ? r : null; } else quiet = null;
     // circuit traces + pulses
     for (const c of circuits) {
       ctx.strokeStyle = `rgba(${c.color},${c.a})`; ctx.lineWidth = 1.2;
@@ -195,7 +197,7 @@
     for (let i = 0; i < shapes.length; i++) {
       const sh = shapes[i];
       if (dt) { sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.rot += sh.vr * dt; if (sh.y < -sh.r * 2 || sh.x < -sh.r * 2 || sh.x > w + sh.r * 2) shapes[i] = makeShape(false); }
-      drawShape(sh);
+      if (!inQuiet(sh.x, sh.y, sh.r)) drawShape(sh);
     }
     // network links, so icons sit on top
     ctx.lineWidth = 0.7;
@@ -219,6 +221,7 @@
         if (p.y < -50 || p.x < -50 || p.x > w + 50) items[i] = make(false);
       }
       const alpha = p.a * (0.7 + 0.3 * Math.sin(p.tw));
+      if (inQuiet(p.x, p.y, p.dot ? 0 : p.size)) continue;
       if (p.dot) {
         ctx.fillStyle = `rgba(${COLORS[p.color]},${alpha.toFixed(3)})`;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 6.2832); ctx.fill();
@@ -253,6 +256,7 @@
   window.Particles = {
     pause() { running = false; stop(); canvas.style.opacity = "0"; },
     resume() { running = true; canvas.style.opacity = ""; start(); },
+    setQuiet(el) { quietEl = el || null; },
   };
 
   size();
