@@ -323,7 +323,7 @@
       const locked = !S.courses.includes(c.slug);
       const inner = `${c.slug === "cs-lab" ? '<img class="codex-badge" src="assets/codex-logo.png" alt="CODEX">' : ""}
         ${ART[c.slug]}<h2>${c.label}</h2>
-        <div class="foot"><span>${locked ? "Not assigned" : "3 folders"}</span><span class="go">${locked ? I.lock : I.arrow}</span></div>`;
+        <div class="foot"><span>${locked ? "Not assigned" : ""}</span><span class="go">${locked ? I.lock : I.arrow}</span></div>`;
       return locked
         ? `<div class="course ${c.tone} locked rise" style="--i:${i + 1}" title="Ask ASPIRE Education to assign this course">${inner}</div>`
         : `<a class="course ${c.tone} rise" style="--i:${i + 1}" href="#/c/${c.slug}">${inner}</a>`;
@@ -353,10 +353,13 @@
     if (!S.courses.includes(c.slug)) return lockedView(c);
     const list = chaptersOf(c.slug, f.store);
     const body = list.length
-      ? `<ul class="chapters">${list.map((ch, i) => `<li class="rise" style="--i:${Math.min(i, 12) + 1}">
-          <a class="chapter glass" href="#/c/${c.slug}/${f.slug}/${i + 1}"><span class="num">${i + 1}</span>
-          <span class="txt"><div class="name">${esc(ch.chapter)}</div>${ch.note ? `<div class="note">${esc(ch.note)}</div>` : ""}</span>
-          <span class="chev">${I.next}</span></a></li>`).join("")}</ul>`
+      ? `<ul class="chapters">${list.map((ch, i) => {
+          const inner = `<span class="num">${i + 1}</span>
+          <span class="txt"><div class="name">${esc(ch.chapter)}</div>${ch.note ? `<div class="note">${esc(ch.note)}</div>` : ""}</span>`;
+          return `<li class="rise" style="--i:${Math.min(i, 12) + 1}">${ch.locked && S.user.role !== "ADMIN"
+            ? `<div class="chapter glass soon">${inner}<span class="tag">${I.lock} Locked</span></div>`
+            : `<a class="chapter glass" href="#/c/${c.slug}/${f.slug}/${i + 1}">${inner}<span class="chev">${I.next}</span></a>`}</li>`;
+        }).join("")}</ul>`
       : `<div class="empty glass rise" style="--i:1"><div style="opacity:.3;display:flex;justify-content:center;margin-bottom:12px">${I.file}</div>No chapters have been added here yet.</div>`;
     shell(c.slug, title(f.label, `#/c/${c.slug}`, c.tone, c.label) + body);
   }
@@ -365,10 +368,10 @@
     if (!S.content) { loadingShell(c.slug); await ensureContent(); }
     const list = chaptersOf(c.slug, f.store);
     const ch = list[n - 1];
-    const src = ch && embedUrl(ch.link);
+    const src = ch && !(ch.locked && S.user.role !== "ADMIN") && embedUrl(ch.link);
     if (!src) return folderView(c, f);
     window.Particles?.pause();
-    const to = (k) => (list[k - 1] ? `#/c/${c.slug}/${f.slug}/${k}` : null);
+    const to = (k) => (list[k - 1] && !(list[k - 1].locked && S.user.role !== "ADMIN") ? `#/c/${c.slug}/${f.slug}/${k}` : null);
     const prev = to(n - 1), next = to(n + 1);
     app.innerHTML = `<div class="viewer noselect fade">
       <div class="viewer-bar">
@@ -485,6 +488,7 @@
   function adminStudents(top) {
     const others = S.users.filter((u) => u.status !== "PENDING");
     shell("admin", top + `
+      <div class="row-actions rise" style="--i:2;justify-content:flex-start;margin:0 0 14px"><button class="btn" id="addUser">${I.userPlus} Add user</button></div>
       <div class="filters rise" style="--i:2"><input class="input" id="q" placeholder="Search name, username or email">
         <select class="select" id="st"><option value="">All statuses</option><option>APPROVED</option><option>DISABLED</option><option>REJECTED</option></select></div>
       <div class="table-wrap glass rise" style="--i:3"><table><thead><tr><th>Student</th><th>Email</th><th>Status</th><th>Registered</th><th style="text-align:right">Actions</th></tr></thead>
@@ -493,7 +497,7 @@
       const q = $("#q").value.trim().toLowerCase(), st = $("#st").value;
       const rows = others.filter((u) => (!st || u.status === st) && (!q || [u.name, u.username, u.email].join(" ").toLowerCase().includes(q)));
       $("#tb").innerHTML = rows.length ? rows.map((u) => `<tr data-id="${u.id}">
-        <td><b>${esc(u.name)}</b><small>@${esc(u.username)}</small></td><td>${esc(u.email)}</td>
+        <td><b>${esc(u.name)}</b>${u.role === "ADMIN" ? ' <span class="pill REJECTED" style="font-size:9px">admin</span>' : ""}<small>@${esc(u.username)}</small></td><td>${esc(u.email)}</td>
         <td><span class="pill ${u.status}">${u.status.toLowerCase()}</span></td><td>${fmt(u.createdAt, { day: "2-digit", month: "short", year: "numeric" })}</td>
         <td style="text-align:right"><div style="display:inline-flex;gap:6px">
           <button class="btn ghost icon" data-op="reset" title="Reset password">${I.key}</button>
@@ -505,6 +509,29 @@
     draw();
     $("#q").oninput = draw;
     $("#st").onchange = draw;
+    $("#addUser").onclick = () => {
+      const m = modal(`<h3>Add user</h3><form id="au" novalidate>
+        <div class="field">${I.id}<input class="input" name="name" placeholder="Full name" maxlength="80" required></div>
+        <div class="field">${I.user}<input class="input" name="username" placeholder="Username" maxlength="32" required></div>
+        <div class="field">${I.mail}<input class="input" name="email" type="email" placeholder="Email" maxlength="120" required></div>
+        ${pwField("password", "Password (8+ characters, letters and numbers)", "new-password")}
+        <span class="label" style="margin-top:6px">Account type</span>
+        <div class="courses-pick" style="grid-template-columns:1fr 1fr"><label><input type="radio" name="role" value="STUDENT" checked><span>Student</span></label><label><input type="radio" name="role" value="ADMIN"><span>Admin</span></label></div>
+        <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin:0 0 12px"><input type="checkbox" name="mustChange" checked> Ask them to change this password at first login</label>
+        <p class="msg" id="aum"></p>
+        <div class="row-actions"><button type="button" class="btn ghost" data-no>Cancel</button><button class="btn" type="submit">Create account</button></div></form>`);
+      wireEyes(m);
+      $("[data-no]", m).onclick = () => m.remove();
+      $("#au", m).onsubmit = async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(ev.target), sb = $("button[type=submit]", ev.target);
+        busy(sb, true);
+        try {
+          await api("adminAddUser", { name: fd.get("name"), username: fd.get("username"), email: fd.get("email"), password: fd.get("password"), role: fd.get("role"), mustChange: !!fd.get("mustChange") });
+          m.remove(); await refreshUsers(); toast("Account created"); adminView("students");
+        } catch (err) { busy(sb, false); showMsg($("#aum", m), err.message); }
+      };
+    };
     $("#tb").addEventListener("click", async (e) => {
       const b = e.target.closest("button[data-op]");
       if (!b) return;
@@ -565,7 +592,9 @@
       const list = chaptersOf(curC, curF);
       $("#list").innerHTML = list.length ? list.map((ch, i) => `<div class="ch-item glass" data-id="${ch.id}">
         <span class="num" style="width:32px;height:32px;display:grid;place-items:center;border-radius:9px;font-size:13px;font-weight:700;color:var(--red-2);background:rgba(225,29,42,.1);border:1px solid rgba(225,29,42,.3)">${i + 1}</span>
-        <div class="txt"><b>${esc(ch.chapter)}</b><small>${esc(ch.link)}</small></div>
+        <div class="txt"><b>${esc(ch.chapter)}</b>${ch.status === "LOCKED" ? ' <span class="pill PENDING" style="font-size:9px">locked</span>' : ch.status === "HIDDEN" ? ' <span class="pill DISABLED" style="font-size:9px">hidden</span>' : ""}<small>${esc(ch.link)}</small></div>
+        <div class="vis" role="group" aria-label="Who can see this">${[["", "Visible", I.eye], ["LOCKED", "Locked", I.lock], ["HIDDEN", "Hidden", I.eyeOff]].map(([v, l, ic]) =>
+          `<button class="${(ch.status || "") === v ? "on" : ""}" data-op="status" data-v="${v}" title="${l}">${ic}<span>${l}</span></button>`).join("")}</div>
         <div class="acts"><button class="btn ghost icon" data-op="up" title="Move up" ${i === 0 ? "disabled" : ""}>${I.up}</button>
         <button class="btn ghost icon" data-op="down" title="Move down" ${i === list.length - 1 ? "disabled" : ""}>${I.down}</button>
         <a class="btn ghost icon" href="#/c/${curC}/${folderByStore(curC, curF).slug}/${i + 1}" title="Open">${I.eye}</a>
@@ -625,6 +654,14 @@
               await ensureContent(true); m.remove(); toast("Saved"); setSel(fd.get("course"), fd.get("folder"));
             } catch (err) { toast(err.message, true); busy(sb, false); }
           };
+          return;
+        }
+        if (op === "status") {
+          if ((ch.status || "") === b.dataset.v) return;
+          busy(b, true);
+          await api("adminChapter", { op: "status", id, status: b.dataset.v });
+          await ensureContent(true); draw();
+          toast({ "": "Visible to students", LOCKED: "Locked for students", HIDDEN: "Hidden from students" }[b.dataset.v]);
           return;
         }
         if (op === "delete" && !(await confirmBox(`Remove "${esc(ch.chapter)}" from the portal? (The file stays in your Google Drive.)`, "Remove"))) return;
