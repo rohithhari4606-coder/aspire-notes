@@ -91,7 +91,7 @@
     }
     if (u.hostname === "docs.google.com") {
       const m = u.pathname.match(/\/(document|presentation|spreadsheets)\/d\/([\w-]+)/);
-      return m ? `https://docs.google.com/${m[1]}/d/${m[2]}/preview` : null;
+      return m ? `https://drive.google.com/file/d/${m[2]}/preview` : null; // Drive previewer opens Slides, Docs and uploaded .pptx/.docx
     }
     return null;
   }
