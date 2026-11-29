@@ -154,7 +154,7 @@
   }
 
   const brandRow = () => `<div class="brand"><img class="aspire" src="assets/aspire-logo.png" alt="ASPIRE Education"><span class="divider"></span><img class="codex" src="assets/codex-logo.png" alt="CODEX"></div>`;
-  const brandStack = (size, extra = "") => `<div class="brand-stack ${size} ${extra}"><img class="aspire" src="assets/aspire-logo.png" alt="ASPIRE Education"><img class="codex" src="assets/codex-logo.png" alt="CODEX"></div>`;
+  const brandStack = (size, extra = "") => `<div class="brand-stack ${size} ${extra}"><img class="aspire" src="assets/aspire-logo.png" alt="ASPIRE Education"><span class="divider"></span><img class="codex" src="assets/codex-logo.png" alt="CODEX"></div>`;
 
   /* ---------------- auth views ---------------- */
   function pwField(name, placeholder, auto) {
@@ -211,9 +211,7 @@
         <div class="field">${I.mail}<input class="input" name="email" type="email" placeholder="Email" autocomplete="email" maxlength="120" required></div>
         ${pwField("password", "Password", "new-password")}
         ${pwField("confirm", "Confirm password", "new-password")}
-        <span class="label" style="margin-top:6px">Course</span>
-        <div class="courses-pick">${COURSES.map((c) => `<label><input type="radio" name="course" value="${c.slug}"><span>${c.label}</span></label>`).join("")}</div>
-        <p class="hint">At least 8 characters, with letters and numbers.</p>
+        <p class="hint">At least 8 characters, with letters and numbers. Once approved, you get Plus One, Plus Two and CS Lab.</p>
         <p class="msg" id="m"></p>
         <button class="btn block" type="submit">Send request <span class="arrow">${I.arrow}</span></button>
         <a class="linkbtn" href="#/login">${I.back} Back to login</a>
@@ -223,10 +221,9 @@
       e.preventDefault();
       const fd = new FormData(e.target), btn = $("button[type=submit]", e.target), m = $("#m");
       if (fd.get("password") !== fd.get("confirm")) return showMsg(m, "Passwords do not match");
-      if (!fd.get("course")) return showMsg(m, "Select a course");
       busy(btn, true);
       try {
-        await api("register", { name: fd.get("name"), username: fd.get("username"), email: fd.get("email"), password: fd.get("password"), course: fd.get("course") });
+        await api("register", { name: fd.get("name"), username: fd.get("username"), email: fd.get("email"), password: fd.get("password") });
         go("#/pending");
       } catch (err) { busy(btn, false); showMsg(m, err.message); }
     });
@@ -432,17 +429,14 @@
   function adminRequests(top, pending) {
     shell("admin", top + (pending.length ? pending.map((u, i) => `
       <div class="req glass rise" style="--i:${i + 2}" data-id="${u.id}">
-        <div class="who2"><b>${esc(u.name)}</b><small>@${esc(u.username)} · ${esc(u.email)}<br>Requested ${course(u.requestedCourse)?.label || "—"} · ${fmt(u.createdAt)}</small></div>
-        ${pickCourses("c-" + u.id, [u.requestedCourse])}
+        <div class="who2"><b>${esc(u.name)}</b><small>@${esc(u.username)} · ${esc(u.email)}<br>Requested ${fmt(u.createdAt)} · gets all courses when approved</small></div>
         <div style="display:flex;gap:8px"><button class="btn green small" data-approve>${I.check} Approve</button><button class="btn small" data-reject>${I.x} Reject</button></div>
       </div>`).join("") : `<div class="empty glass rise" style="--i:2">No pending registration requests.</div>`), false);
     $$(".req").forEach((row) => {
       const id = row.dataset.id;
       $("[data-approve]", row).onclick = async (e) => {
-        const courses = $$("input:checked", row).map((x) => x.value);
-        if (!courses.length) return toast("Choose at least one course", true);
         busy(e.currentTarget, true);
-        try { await api("adminUser", { id, op: "approve", courses }); await refreshUsers(); toast("Approved"); adminView("requests"); }
+        try { await api("adminUser", { id, op: "approve" }); await refreshUsers(); toast("Approved"); adminView("requests"); }
         catch (err) { toast(err.message, true); busy(e.currentTarget, false); }
       };
       $("[data-reject]", row).onclick = async (e) => {
@@ -459,22 +453,20 @@
     shell("admin", top + `
       <div class="filters rise" style="--i:2"><input class="input" id="q" placeholder="Search name, username or email">
         <select class="select" id="st"><option value="">All statuses</option><option>APPROVED</option><option>DISABLED</option><option>REJECTED</option></select></div>
-      <div class="table-wrap glass rise" style="--i:3"><table><thead><tr><th>Student</th><th>Email</th><th>Courses</th><th>Status</th><th>Registered</th><th style="text-align:right">Actions</th></tr></thead>
+      <div class="table-wrap glass rise" style="--i:3"><table><thead><tr><th>Student</th><th>Email</th><th>Status</th><th>Registered</th><th style="text-align:right">Actions</th></tr></thead>
       <tbody id="tb"></tbody></table></div>`, false);
     const draw = () => {
       const q = $("#q").value.trim().toLowerCase(), st = $("#st").value;
       const rows = others.filter((u) => (!st || u.status === st) && (!q || [u.name, u.username, u.email].join(" ").toLowerCase().includes(q)));
       $("#tb").innerHTML = rows.length ? rows.map((u) => `<tr data-id="${u.id}">
         <td><b>${esc(u.name)}</b><small>@${esc(u.username)}</small></td><td>${esc(u.email)}</td>
-        <td><div class="chips">${u.courses.map((c) => `<span class="chip ${c}">${course(c)?.label}</span>`).join("") || "—"}</div></td>
         <td><span class="pill ${u.status}">${u.status.toLowerCase()}</span></td><td>${fmt(u.createdAt, { day: "2-digit", month: "short", year: "numeric" })}</td>
         <td style="text-align:right"><div style="display:inline-flex;gap:6px">
-          <button class="btn ghost icon" data-op="courses" title="Assign courses">${I.books}</button>
           <button class="btn ghost icon" data-op="reset" title="Reset password">${I.key}</button>
           ${u.status === "APPROVED" ? `<button class="btn ghost icon" data-op="disable" title="Disable">${I.power}</button>`
             : `<button class="btn ghost icon" data-op="enable" title="${u.status === "REJECTED" ? "Approve" : "Reactivate"}" style="color:#86efac">${I.power}</button>`}
           ${u.status !== "APPROVED" ? `<button class="btn ghost icon" data-op="delete" title="Delete">${I.trash}</button>` : ""}
-        </div></td></tr>`).join("") : `<tr><td colspan="6" style="text-align:center;padding:40px;color:var(--muted)">No students found.</td></tr>`;
+        </div></td></tr>`).join("") : `<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--muted)">No students found.</td></tr>`;
     };
     draw();
     $("#q").oninput = draw;
@@ -485,17 +477,11 @@
       const u = S.users.find((x) => x.id === b.closest("tr").dataset.id);
       const op = b.dataset.op;
       try {
-        if (op === "courses" || (op === "enable" && u.status === "REJECTED")) {
-          const m = modal(`<h3>${op === "enable" ? "Approve" : "Assign courses for"} ${esc(u.name)}</h3>${pickCourses("cc", u.courses.length ? u.courses : [u.requestedCourse])}
-            <div class="row-actions"><button class="btn ghost" data-no>Cancel</button><button class="btn" data-yes>Save</button></div>`);
-          $("[data-no]", m).onclick = () => m.remove();
-          $("[data-yes]", m).onclick = async (ev) => {
-            const courses = $$("input:checked", m).map((x) => x.value);
-            busy(ev.currentTarget, true);
-            try { await api("adminUser", { id: u.id, op: op === "enable" ? "approve" : "courses", courses }); m.remove(); await refreshUsers(); toast("Saved"); adminView("students"); }
-            catch (err) { toast(err.message, true); busy(ev.currentTarget, false); }
-          };
-          return;
+        if (op === "enable" && u.status === "REJECTED") {
+          if (!(await confirmBox(`Approve @${esc(u.username)}? They will get all courses.`, "Approve", false))) return;
+          busy(b, true);
+          await api("adminUser", { id: u.id, op: "approve" });
+          await refreshUsers(); toast("Approved"); return adminView("students");
         }
         const text = { reset: `Reset the password for @${esc(u.username)}? You'll get a temporary password to give them.`, disable: `Disable @${esc(u.username)}? They will be signed out immediately.`,
           enable: `Reactivate @${esc(u.username)}?`, delete: `Permanently delete @${esc(u.username)}? This cannot be undone.` }[op];

@@ -62,18 +62,19 @@ svg { flex-shrink: 0; }
 
 /* ---------- brand ---------- */
 .brand { display: flex; align-items: center; gap: 14px; }
-.brand .aspire { height: 44px; width: auto; }
+.brand .aspire { height: 52px; width: auto; }
 .brand .divider { width: 1px; height: 24px; background: rgba(255,255,255,.2); }
-.brand .codex { height: 19px; width: auto; }
+.brand .codex { height: 24px; width: auto; }
 
-.brand-stack { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.brand-stack { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 28px; flex-wrap: nowrap; }
 .brand-stack .aspire { width: auto; animation: logoIn 1s var(--ease) both, glow 5s ease-in-out 1s infinite; }
+.brand-stack .divider { width: 1px; align-self: stretch; margin: 12% 0; background: linear-gradient(180deg, transparent, rgba(255,255,255,.3), transparent); opacity: 0; animation: fade .8s var(--ease) .2s forwards; }
 .brand-stack .codex { width: auto; opacity: 0; animation: logoIn 0.9s var(--ease) 0.25s forwards; }
-.brand-stack.xl .aspire { height: 170px; }
-.brand-stack.xl .codex { height: 34px; }
-.brand-stack.md .aspire { height: 96px; }
-.brand-stack.md .codex { height: 24px; }
-.brand-foot { margin: 64px auto 8px; padding-top: 40px; border-top: 1px solid var(--line); }
+.brand-stack.xl .aspire { height: 190px; }
+.brand-stack.xl .codex { height: 78px; }
+.brand-stack.md .aspire { height: 130px; }
+.brand-stack.md .codex { height: 54px; }
+.brand-foot { margin: 64px auto 8px; padding-top: 44px; border-top: 1px solid var(--line); }
 .brand-foot .aspire { animation: glow 5s ease-in-out infinite; }
 .brand-foot .codex { opacity: 0.9; animation: none; }
 
@@ -344,10 +345,11 @@ td small { display: block; color: var(--muted); font-size: 12px; }
   .brand .codex { height: 16px; }
   .who { padding-right: 4px; }
   .who span.n { display: none; }
-  .brand-stack.xl .aspire { height: 120px; }
-  .brand-stack.xl .codex { height: 26px; }
-  .brand-stack.md .aspire { height: 76px; }
-  .brand-stack.md .codex { height: 20px; }
+  .brand-stack { gap: 16px; }
+  .brand-stack.xl .aspire { height: 96px; }
+  .brand-stack.xl .codex { height: 38px; }
+  .brand-stack.md .aspire { height: 80px; }
+  .brand-stack.md .codex { height: 32px; }
   .course { min-height: 220px; }
   .title h1 { font-size: 21px; }
   .bottombar {
