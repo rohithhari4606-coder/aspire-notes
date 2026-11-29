@@ -156,6 +156,16 @@
   const brandRow = () => `<div class="brand"><img class="aspire" src="assets/aspire-logo.png" alt="ASPIRE Education"><span class="divider"></span><img class="codex" src="assets/codex-logo.png" alt="CODEX"></div>`;
   const brandStack = (size, extra = "") => `<div class="brand-stack ${size} ${extra}"><img class="aspire" src="assets/aspire-logo.png" alt="ASPIRE Education"><span class="divider"></span><img class="codex" src="assets/codex-logo.png" alt="CODEX"></div>`;
 
+  const IG = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="igg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".35" stop-color="#fa7e1e"/><stop offset=".6" stop-color="#d62976"/><stop offset=".8" stop-color="#962fbf"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="6" fill="url(#igg)"/><rect x="6.5" y="6.5" width="11" height="11" rx="5.5" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17.3" cy="6.8" r="1.1" fill="#fff"/></svg>';
+  const SITE_FOOTER = `<footer class="site-foot"><div class="in">
+    <div class="sf-left"><div class="logo"><img src="assets/aspire-banner.png" alt="ASPIRE — Biology Science and Computer Science"></div><div class="sf-legacy">One Legacy. Since 2002</div></div>
+    <div class="sf-right">
+      <div class="sf-addr">BTS Road Attingal</div>
+      <div class="sf-phones"><a href="tel:+919961992735">9961992735</a><a href="tel:+919495915035">9495915035</a></div>
+      <a class="sf-small" href="https://www.instagram.com/aspire_education_attingal/" target="_blank" rel="noopener">${IG}<span>aspire_education_attingal</span></a>
+      <a class="sf-small" href="https://www.aspirants.org" target="_blank" rel="noopener">www.aspirants.org</a>
+    </div></div></footer>`;
+
   /* ---------------- auth views ---------------- */
   function pwField(name, placeholder, auto) {
     return `<div class="field">${I.lock}<input class="input" name="${name}" type="password" placeholder="${placeholder}" autocomplete="${auto}" required style="padding-right:48px">
@@ -254,9 +264,17 @@
       <div class="main">
         <header class="topbar"><div class="topbar-inner"><a href="#/">${brandRow()}</a>
           <a class="who" href="#/account"><span class="av">${I.user}</span><span class="n"><b>${esc(S.user?.name)}</b><small>@${esc(S.user?.username)}</small></span></a></div></header>
-        <main class="content">${inner}${footer ? brandStack("md", "brand-foot") : ""}</main>
+        <main class="content">${inner}</main>
+        ${footer ? SITE_FOOTER : ""}
       </div>
       <nav class="bottombar">${nav.map((n) => link(n, true)).join("")}<a href="#" data-logout>${I.out}Logout</a></nav></div>`;
+    const foot = $(".site-foot");
+    if (foot) {
+      if ("IntersectionObserver" in window) {
+        const io = new IntersectionObserver((en) => en.forEach((x) => { if (x.isIntersecting) { foot.classList.add("in-view"); io.disconnect(); } }), { threshold: 0.2 });
+        io.observe(foot);
+      } else foot.classList.add("in-view");
+    }
     $$("[data-logout]").forEach((b) => b.addEventListener("click", async (e) => {
       e.preventDefault();
       try { await api("logout"); } catch {}
@@ -324,7 +342,7 @@
           <span class="txt"><div class="name">${esc(ch.chapter)}</div>${ch.note ? `<div class="note">${esc(ch.note)}</div>` : ""}</span>
           <span class="chev">${I.next}</span></a></li>`).join("")}</ul>`
       : `<div class="empty glass rise" style="--i:1"><div style="opacity:.3;display:flex;justify-content:center;margin-bottom:12px">${I.file}</div>No chapters have been added here yet.</div>`;
-    shell(c.slug, title(f.label, `#/c/${c.slug}`, c.tone, c.label) + body, false);
+    shell(c.slug, title(f.label, `#/c/${c.slug}`, c.tone, c.label) + body);
   }
 
   async function viewerView(c, f, n) {

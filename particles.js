@@ -7,7 +7,7 @@
   const ctx = canvas.getContext("2d", { alpha: true });
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   const COLORS = { red: "242,65,76", blue: "106,168,255", white: "220,226,236" };
-  let w = 0, h = 0, dpr = 1, items = [], raf = 0, last = 0, running = true;
+  let w = 0, h = 0, dpr = 1, items = [], circuits = [], shapes = [], raf = 0, last = 0, running = true;
   const mouse = { x: -9999, y: -9999 };
 
   /* ---- icon drawings (64×64 box, stroked) ---- */
@@ -84,6 +84,74 @@
     };
   }
 
+  /* ---- circuit traces with travelling data pulses ---- */
+  function makeCircuit() {
+    const pts = [];
+    const fromLeft = Math.random() < 0.5;
+    let x = fromLeft ? -10 : w + 10, y = 40 + Math.random() * (h - 80);
+    pts.push([x, y]);
+    const steps = 3 + ((Math.random() * 3) | 0);
+    let horiz = true;
+    for (let i = 0; i < steps; i++) {
+      if (horiz) x += (fromLeft ? 1 : -1) * (80 + Math.random() * 220);
+      else y += (Math.random() < 0.5 ? -1 : 1) * (40 + Math.random() * 140);
+      x = Math.max(-10, Math.min(w + 10, x)); y = Math.max(20, Math.min(h - 20, y));
+      pts.push([x, y]);
+      horiz = !horiz;
+    }
+    const segs = []; let len = 0;
+    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push(l); len += l; }
+    const color = Math.random() < 0.6 ? COLORS.red : COLORS.blue;
+    const pulses = Array.from({ length: 1 + ((Math.random() * 2) | 0) }, () => ({ d: Math.random() * len, v: 0.6 + Math.random() * 1.2 }));
+    return { pts, segs, len, color, pulses, a: 0.06 + Math.random() * 0.06 };
+  }
+  function pointAt(c, d) {
+    for (let i = 0; i < c.segs.length; i++) {
+      if (d <= c.segs[i]) { const t = d / c.segs[i], a = c.pts[i], b = c.pts[i + 1]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+      d -= c.segs[i];
+    }
+    return c.pts[c.pts.length - 1];
+  }
+
+  /* ---- large outline shapes drifting and rotating ---- */
+  const SHAPES = ["hex", "ring", "gear", "tri", "square", "plus", "window"];
+  function makeShape(anywhere) {
+    const r = 26 + Math.random() * 60;
+    return {
+      kind: SHAPES[(Math.random() * SHAPES.length) | 0],
+      x: Math.random() * w, y: anywhere ? Math.random() * h : h + r * 2,
+      vx: (Math.random() - 0.5) * 0.12, vy: -(0.04 + Math.random() * 0.1),
+      r, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.004,
+      color: Math.random() < 0.55 ? COLORS.red : Math.random() < 0.7 ? COLORS.blue : COLORS.white,
+      a: 0.05 + Math.random() * 0.07,
+    };
+  }
+  function poly(n, r, start) { ctx.beginPath(); for (let i = 0; i <= n; i++) { const t = start + (i / n) * 6.2832; i ? ctx.lineTo(Math.cos(t) * r, Math.sin(t) * r) : ctx.moveTo(Math.cos(t) * r, Math.sin(t) * r); } ctx.stroke(); }
+  function drawShape(sh) {
+    ctx.save();
+    ctx.translate(sh.x, sh.y); ctx.rotate(sh.rot);
+    ctx.strokeStyle = `rgba(${sh.color},${sh.a})`; ctx.lineWidth = 1.4;
+    const r = sh.r;
+    switch (sh.kind) {
+      case "hex": poly(6, r, 0); poly(6, r * 0.6, 0.52); break;
+      case "tri": poly(3, r, -1.57); break;
+      case "square": ctx.strokeRect(-r * 0.7, -r * 0.7, r * 1.4, r * 1.4); ctx.strokeRect(-r * 0.4, -r * 0.4, r * 0.8, r * 0.8); break;
+      case "ring": ctx.setLineDash([6, 8]); ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(0, 0, r * 0.55, 0, 6.2832); ctx.stroke();
+        ctx.beginPath(); ctx.arc(r, 0, 3, 0, 6.2832); ctx.fillStyle = `rgba(${sh.color},${sh.a * 3})`; ctx.fill(); break;
+      case "gear": {
+        ctx.beginPath();
+        for (let i = 0; i < 24; i++) { const t = (i / 24) * 6.2832, rr = i % 2 ? r * 0.78 : r; const t2 = ((i + 1) / 24) * 6.2832;
+          ctx.lineTo(Math.cos(t) * rr, Math.sin(t) * rr); ctx.lineTo(Math.cos(t2) * rr, Math.sin(t2) * rr); }
+        ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r * 0.32, 0, 6.2832); ctx.stroke(); break;
+      }
+      case "plus": ctx.beginPath(); ctx.moveTo(-r * 0.5, 0); ctx.lineTo(r * 0.5, 0); ctx.moveTo(0, -r * 0.5); ctx.lineTo(0, r * 0.5); ctx.stroke(); break;
+      case "window": ctx.strokeRect(-r, -r * 0.65, r * 2, r * 1.3); ctx.beginPath(); ctx.moveTo(-r, -r * 0.4); ctx.lineTo(r, -r * 0.4);
+        for (let i = 0; i < 3; i++) { ctx.moveTo(-r * 0.7, -r * 0.1 + i * r * 0.25); ctx.lineTo(-r * 0.7 + r * (0.5 + ((i * 37) % 7) / 7), -r * 0.1 + i * r * 0.25); }
+        ctx.stroke(); for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(-r * 0.82 + i * r * 0.16, -r * 0.52, 2, 0, 6.2832); ctx.stroke(); } break;
+    }
+    ctx.restore();
+  }
+
   function size() {
     const oldDpr = dpr;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -95,14 +163,41 @@
     canvas.style.height = h + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!Object.keys(sprites).length || oldDpr !== dpr) buildSprites();
-    const target = Math.min(w < 700 ? 34 : 72, Math.round((w * h) / 17000));
+    const target = Math.min(w < 700 ? 38 : 84, Math.round((w * h) / 15000));
     while (items.length < target) items.push(make(true));
     items.length = target;
+    circuits = Array.from({ length: w < 700 ? 4 : 8 }, makeCircuit);
+    const sc = w < 700 ? 5 : 10;
+    while (shapes.length < sc) shapes.push(makeShape(true));
+    shapes.length = sc;
   }
 
   function draw(t, dt) {
     ctx.clearRect(0, 0, w, h);
-    // network links first, so icons sit on top
+    // circuit traces + pulses
+    for (const c of circuits) {
+      ctx.strokeStyle = `rgba(${c.color},${c.a})`; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(c.pts[0][0], c.pts[0][1]);
+      for (let i = 1; i < c.pts.length; i++) ctx.lineTo(c.pts[i][0], c.pts[i][1]);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(${c.color},${c.a * 2.2})`;
+      for (let i = 1; i < c.pts.length - 1; i++) { ctx.beginPath(); ctx.arc(c.pts[i][0], c.pts[i][1], 2.6, 0, 6.2832); ctx.fill(); }
+      for (const p of c.pulses) {
+        if (dt) p.d = (p.d + p.v * dt) % c.len;
+        for (let k = 0; k < 6; k++) {
+          const q = pointAt(c, Math.max(0, p.d - k * 5));
+          ctx.fillStyle = `rgba(${c.color},${(0.55 * (1 - k / 6)).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(q[0], q[1], 2.4 - k * 0.3, 0, 6.2832); ctx.fill();
+        }
+      }
+    }
+    // large drifting vector shapes
+    for (let i = 0; i < shapes.length; i++) {
+      const sh = shapes[i];
+      if (dt) { sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.rot += sh.vr * dt; if (sh.y < -sh.r * 2 || sh.x < -sh.r * 2 || sh.x > w + sh.r * 2) shapes[i] = makeShape(false); }
+      drawShape(sh);
+    }
+    // network links, so icons sit on top
     ctx.lineWidth = 0.7;
     for (let i = 0; i < items.length; i++) {
       for (let j = i + 1; j < items.length; j++) {
